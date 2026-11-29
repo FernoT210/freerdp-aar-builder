@@ -47,27 +47,22 @@ jobs:
           ./scripts/android-build-freerdp.sh \
             --ndk "$NDK_PATH" \
             --sdk "$ANDROID_HOME" \
-            --arch arm64-v8a \
-            --target 26
+            --arch arm64-v8a
 
       - name: Configure Gradle Properties and Assemble AAR
         working-directory: FreeRDP/client/Android/Studio
         run: |
           printf "sdk.dir=%s\nndk.dir=%s\n" "$ANDROID_HOME" "$NDK_PATH" > local.properties
           [ -f gradle.properties.example ] && cp gradle.properties.example gradle.properties
-          printf "\nRELEASE_STORE_FILE=debug.keystore\nRELEASE_STORE_PASSWORD=android\nRELEASE_KEY_ALIAS=androiddebugkey\nRELEASE_KEY_PASSWORD=android\n" >> gradle.properties
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          printf "\nRELEASE_STORE_FILE=%s/debug.keystore\nRELEASE_STORE_PASSWORD=android\nRELEASE_KEY_ALIAS=androiddebugkey\nRELEASE_KEY_PASSWORD=android\n" "$PWD" >> gradle.properties
           sed -i 's/ndkVersion.*/ndkVersion "26.3.11579264"/g' freeRDPCore/build.gradle || true
           SDK_VER=$(grep -RhoE '(compileSdk|compileSdkVersion)[[:space:]=]+[0-9]+' build.gradle freeRDPCore/build.gradle 2>/dev/null | grep -Eo '[0-9]+' | head -n 1)
           BT_VER=$(grep -RhoE 'buildToolsVersion[[:space:]=]+"[^"]+"' build.gradle freeRDPCore/build.gradle 2>/dev/null | cut -d'"' -f2 | head -n 1)
           [ -n "$SDK_VER" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-$SDK_VER"
           [ -n "$BT_VER" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;$BT_VER"
           chmod +x gradlew
-          ./gradlew :freeRDPCore:assembleRelease \
-            -PRELEASE_STORE_FILE=debug.keystore \
-            -PRELEASE_STORE_PASSWORD=android \
-            -PRELEASE_KEY_ALIAS=androiddebugkey \
-            -PRELEASE_KEY_PASSWORD=android \
-            -x lint -x lintVitalRelease
+          ./gradlew :freeRDPCore:assembleRelease -x lint -x lintVitalRelease
 
       - name: Package Output AAR
         run: |
