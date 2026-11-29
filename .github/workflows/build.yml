@@ -17,16 +17,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git cmake ninja-build build-essential pkg-config unzip wget curl perl python3
 
-      - name: Set up JDK 17
+      - name: Set up JDK 11 (Gradle 7.2 Compatible)
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '11'
           distribution: 'temurin'
 
       - name: Setup Android NDK r26d
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.3.11579264"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 \vert{}\vert{} true$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.3.11579264"
           NDK_PATH="$ANDROID_HOME/ndk/26.3.11579264"
           echo "NDK_PATH=$NDK_PATH" >> $GITHUB_ENV
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
@@ -50,10 +49,18 @@ jobs:
             --arch arm64-v8a \
             --target 26
 
-      - name: Configure Gradle SDK and Assemble AAR
+      - name: Configure Gradle Properties and Assemble AAR
         working-directory: FreeRDP/client/Android/Studio
         run: |
           printf "sdk.dir=%s\nndk.dir=%s\n" "$ANDROID_HOME" "$NDK_PATH" > local.properties
+          [ -f gradle.properties.example ] && cp gradle.properties.example gradle.properties
+          cat << 'EOF' >> gradle.properties
+          RELEASE_STORE_FILE=debug.keystore
+          RELEASE_STORE_PASSWORD=android
+          RELEASE_KEY_ALIAS=androiddebugkey
+          RELEASE_KEY_PASSWORD=android
+          EOF
+          sed -i 's/^[[:space:]]*//' gradle.properties
           sed -i 's/ndkVersion.*/ndkVersion "26.3.11579264"/g' freeRDPCore/build.gradle || true
           COMPILE_SDK=$(grep -Eo 'compileSdk(Version)?[[:space:]]+[0-9]+' freeRDPCore/build.gradle | grep -Eo '[0-9]+' | head -n 1)
           BUILD_TOOLS=$(grep -Eo 'buildToolsVersion[[:space:]]+"[^"]+"' freeRDPCore/build.gradle | cut -d'"' -f2 | head -n 1)
