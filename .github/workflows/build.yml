@@ -17,15 +17,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git cmake ninja-build build-essential pkg-config unzip wget curl perl python3
 
-      - name: Set up JDK 11 (Gradle 7.2 Compatible)
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '11'
+          java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Android NDK r26d
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 \vert{}\vert{} true$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.3.11579264"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.3.11579264"
           NDK_PATH="$ANDROID_HOME/ndk/26.3.11579264"
           echo "NDK_PATH=$NDK_PATH" >> $GITHUB_ENV
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
@@ -54,20 +55,19 @@ jobs:
         run: |
           printf "sdk.dir=%s\nndk.dir=%s\n" "$ANDROID_HOME" "$NDK_PATH" > local.properties
           [ -f gradle.properties.example ] && cp gradle.properties.example gradle.properties
-          cat << 'EOF' >> gradle.properties
-          RELEASE_STORE_FILE=debug.keystore
-          RELEASE_STORE_PASSWORD=android
-          RELEASE_KEY_ALIAS=androiddebugkey
-          RELEASE_KEY_PASSWORD=android
-          EOF
-          sed -i 's/^[[:space:]]*//' gradle.properties
+          printf "\nRELEASE_STORE_FILE=debug.keystore\nRELEASE_STORE_PASSWORD=android\nRELEASE_KEY_ALIAS=androiddebugkey\nRELEASE_KEY_PASSWORD=android\n" >> gradle.properties
           sed -i 's/ndkVersion.*/ndkVersion "26.3.11579264"/g' freeRDPCore/build.gradle || true
-          COMPILE_SDK=$(grep -Eo 'compileSdk(Version)?[[:space:]]+[0-9]+' freeRDPCore/build.gradle | grep -Eo '[0-9]+' | head -n 1)
-          BUILD_TOOLS=$(grep -Eo 'buildToolsVersion[[:space:]]+"[^"]+"' freeRDPCore/build.gradle | cut -d'"' -f2 | head -n 1)
-          [ -n "$COMPILE_SDK" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-$COMPILE_SDK"
-          [ -n "$BUILD_TOOLS" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;$BUILD_TOOLS"
+          SDK_VER=$(grep -RhoE '(compileSdk|compileSdkVersion)[[:space:]=]+[0-9]+' build.gradle freeRDPCore/build.gradle 2>/dev/null | grep -Eo '[0-9]+' | head -n 1)
+          BT_VER=$(grep -RhoE 'buildToolsVersion[[:space:]=]+"[^"]+"' build.gradle freeRDPCore/build.gradle 2>/dev/null | cut -d'"' -f2 | head -n 1)
+          [ -n "$SDK_VER" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-$SDK_VER"
+          [ -n "$BT_VER" ] && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;$BT_VER"
           chmod +x gradlew
-          ./gradlew :freeRDPCore:assembleRelease -x lint -x lintVitalRelease
+          ./gradlew :freeRDPCore:assembleRelease \
+            -PRELEASE_STORE_FILE=debug.keystore \
+            -PRELEASE_STORE_PASSWORD=android \
+            -PRELEASE_KEY_ALIAS=androiddebugkey \
+            -PRELEASE_KEY_PASSWORD=android \
+            -x lint -x lintVitalRelease
 
       - name: Package Output AAR
         run: |
